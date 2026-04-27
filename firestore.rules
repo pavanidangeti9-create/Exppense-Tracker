@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ---------------------------------------------------------
+    // GLOBAL HELPERS
+    // ---------------------------------------------------------
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function isEmailVerified() { return request.auth.token.email_verified == true; }
+
+    // ---------------------------------------------------------
+    // VALIDATIONS
+    // ---------------------------------------------------------
+    function isValidTransaction(data) {
+      return data.amount is number && data.amount > 0
+          && data.type in ['income', 'expense']
+          && data.category is string && data.category.size() <= 64
+          && data.date is string && data.date.size() <= 64
+          && data.month is int && data.month >= 0 && data.month <= 11
+          && data.year is int && data.year >= 2000 && data.year <= 2100
+          && (!('purpose' in data) || (data.purpose is string && data.purpose.size() <= 500))
+          && data.userId == request.auth.uid
+          && data.createdAt == (resource == null ? request.time : resource.data.createdAt);
+    }
+
+    function isValidProfile(data) {
+      return data.email is string && data.email.size() <= 128
+          && data.displayName is string && data.displayName.size() <= 128
+          && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+          && data.keys().hasAll(['email', 'displayName']);
+    }
+
+    // ---------------------------------------------------------
+    // DEFAULT DENY
+    // ---------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // COLLECTIONS
+    // ---------------------------------------------------------
+    
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidProfile(incoming());
+      allow update: if isOwner(userId) && isValidProfile(incoming())
+                    && incoming().email == existing().email // Email is immutable
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL']);
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      
+      allow create: if isSignedIn() 
+                    && isValidTransaction(incoming())
+                    && incoming().createdAt == request.time;
+                    
+      allow update: if isSignedIn()
+                    && existing().userId == request.auth.uid
+                    && isValidTransaction(incoming())
+                    && incoming().userId == existing().userId
+                    && incoming().createdAt == existing().createdAt
+                    && (
+                      incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'category', 'date', 'month', 'year', 'purpose', 'type'])
+                    );
+                    
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+    }
+  }
+}

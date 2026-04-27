@@ -1,0 +1,43 @@
+{
+  "entities": {
+    "Transaction": {
+      "title": "Transaction",
+      "description": "An expense or income entry",
+      "type": "object",
+      "properties": {
+        "amount": { "type": "number", "description": "The amount of the transaction" },
+        "type": { "type": "string", "enum": ["income", "expense"], "description": "Type of transaction" },
+        "category": { "type": "string", "description": "Category of spending or income" },
+        "date": { "type": "string", "format": "date-time", "description": "Date of the transaction" },
+        "month": { "type": "integer", "description": "Month index (0-11)" },
+        "year": { "type": "integer", "description": "Year of the transaction" },
+        "purpose": { "type": "string", "description": "Optional description/purpose" },
+        "userId": { "type": "string", "description": "ID of the user who owns this transaction" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation" }
+      },
+      "required": ["amount", "type", "category", "date", "month", "year", "userId", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "User specific settings and information",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName"]
+    }
+  },
+  "firestore": {
+    "/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Global collection of transactions"
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profiles"
+    }
+  }
+}
